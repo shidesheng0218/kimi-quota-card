@@ -338,3 +338,30 @@ export async function checkAndNotify({ threshold = 15, language = 'auto', notify
   writeNotifyState(state);
   return { notified };
 }
+
+const QUOTA_CACHE_FILE = path.join(DATA_DIR, 'quota-cache.json');
+
+export async function getCachedQuota({
+  maxAgeMs = 60000,
+  account = null,
+  sessionId = null,
+  fetcher = getQuota,
+  cacheFile = QUOTA_CACHE_FILE,
+  fetchOnMiss = true,
+} = {}) {
+  try {
+    const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    if (c.account === account && Date.now() - c.t < maxAgeMs) return c.result;
+  } catch {
+    /* no cache */
+  }
+  if (!fetchOnMiss) return { ok: false, windows: [], accounts: [], history: [] };
+  const result = await fetcher({ account, sessionId });
+  try {
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    fs.writeFileSync(cacheFile, JSON.stringify({ t: Date.now(), account, result }));
+  } catch {
+    /* non-fatal */
+  }
+  return result;
+}

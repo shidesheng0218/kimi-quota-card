@@ -93,6 +93,9 @@ export async function activate(ctx) {
   let showCost = true;
   let notifyEnabled = true;
   let language = 'auto';
+  let guardMode = 'warn';
+  let guardThreshold = 15;
+  let reportDays = 7;
   let lang = resolveLang(language, ctx.env && ctx.env.locale);
 
   const loadSettings = async () => {
@@ -100,6 +103,9 @@ export async function activate(ctx) {
     showCost = (await ctx.settings.get('showCost')) ?? true;
     notifyEnabled = (await ctx.settings.get('notifyEnabled')) ?? true;
     language = (await ctx.settings.get('language')) || 'auto';
+    guardMode = (await ctx.settings.get('guardMode')) || 'warn';
+    guardThreshold = Number((await ctx.settings.get('guardThreshold')) ?? 15) || 15;
+    reportDays = Number((await ctx.settings.get('reportDays')) ?? 7) || 7;
     lang = resolveLang(language, ctx.env && ctx.env.locale);
   };
   await loadSettings();
@@ -137,6 +143,11 @@ export async function activate(ctx) {
       await ctx.fs.writeText(
         'notify-config.json',
         JSON.stringify({ threshold, language, notifyEnabled }),
+        { scope: 'global' },
+      );
+      await ctx.fs.writeText(
+        'guard-config.json',
+        JSON.stringify({ mode: guardMode, threshold: guardThreshold, language }),
         { scope: 'global' },
       );
     } catch {
@@ -205,6 +216,14 @@ export async function activate(ctx) {
             return;
           }
           if (data.account) account = data.account;
+
+          let pred = null;
+          try {
+            const pr = await ctx.mcp.callTool(SERVER, 'get_prediction', { account });
+            pred = JSON.parse(pr.content[0].text);
+          } catch {
+            pred = null;
+          }
 
           const windows = data.windows || [];
           const session = data.session || {};
@@ -276,6 +295,22 @@ export async function activate(ctx) {
             );
             trendRow.append(head, sparkline(data.history, tightest.key, tone, tr('采样中…', 'Sampling…')));
             tg.appendChild(trendRow);
+
+            const p = pred && (pred.predictions || []).find((x) => x.key === tightest.key);
+            let etaText;
+            if (!p || p.confidence === 'low') etaText = tr('采样中…', 'Sampling…');
+            else if (p.resetsBeforeExhaust) etaText = tr('重置前不会耗尽', 'Won’t exhaust before reset');
+            else if (p.etaHours == null) etaText = tr('消耗平稳', 'Stable');
+            else if (p.etaHours >= 24) etaText = tr(`≈ ${(p.etaHours / 24).toFixed(1)} 天`, `≈ ${(p.etaHours / 24).toFixed(1)} days`);
+            else etaText = tr(`≈ ${Math.round(p.etaHours)} 小时`, `≈ ${Math.round(p.etaHours)} hours`);
+            const etaRow = el('div', 'kc-group-row');
+            etaRow.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;';
+            etaRow.append(
+              el('span', null, tr('预计可用', 'Est. time left')),
+              el('span', null, etaText),
+            );
+            etaRow.lastChild.style.cssText = 'font-variant-numeric:tabular-nums;color:var(--color-text-muted);';
+            tg.appendChild(etaRow);
             wrap.appendChild(tg);
           }
 
@@ -378,6 +413,101 @@ export async function activate(ctx) {
           renders.delete(render);
           clearInterval(timer);
           if (sub && sub.dispose) sub.dispose();
+          elRoot.replaceChildren();
+        };
+      },
+    }),
+  );
+
+  ctx.subscriptions.push(
+    ctx.ui.registerPanel({
+      id: 'usage-report',
+      title: tr('用量报表', 'Usage Report'),
+      expandable: true,
+      async mount(elRoot) {
+        const render = async () => {
+          let r;
+          try {
+            const res = await ctx.mcp.callTool(SERVER, 'get_usage_report', { days: reportDays });
+            r = JSON.parse(res.content[0].text);
+          } catch (e) {
+            elRoot.replaceChildren(el('div', 'kc-empty', tr('报表不可用：', 'Report unavailable: ') + (e.message || e)));
+            return;
+          }
+          const page = el('div', 'kc-page');
+          page.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
+
+          const header = el('div', 'kc-header');
+          header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+          header.append(
+            el('span', null, tr(`近 ${r.days} 天用量`, `Last ${r.days} days`)),
+            el('span', null, tr(`合计 ${fmtTokens(r.totals.tokens)} · ≈ ¥${r.totals.cost.toFixed(2)}`, `Total ${fmtTokens(r.totals.tokens)} · ≈ ¥${r.totals.cost.toFixed(2)}`)),
+          );
+          header.lastChild.style.cssText = 'font-size:12px;color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
+          page.appendChild(header);
+
+          const daily = r.daily || [];
+          if (daily.length) {
+            const max = Math.max(...daily.map((d) => d.tokens), 1);
+            const W = 300, H = 90, bw = W / daily.length;
+            const svg = document.createElementNS(SVG_NS, 'svg');
+            svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+            svg.style.cssText = 'width:100%;height:90px;';
+            daily.forEach((d, i) => {
+              const h = Math.max(2, (d.tokens / max) * (H - 18));
+              const rect = document.createElementNS(SVG_NS, 'rect');
+              rect.setAttribute('x', i * bw + bw * 0.15);
+              rect.setAttribute('y', H - 14 - h);
+              rect.setAttribute('width', bw * 0.7);
+              rect.setAttribute('height', h);
+              rect.setAttribute('rx', '2');
+              rect.setAttribute('fill', 'var(--color-accent)');
+              svg.appendChild(rect);
+              const t = document.createElementNS(SVG_NS, 'text');
+              t.setAttribute('x', i * bw + bw / 2);
+              t.setAttribute('y', H - 3);
+              t.setAttribute('font-size', '7');
+              t.setAttribute('text-anchor', 'middle');
+              t.setAttribute('fill', 'var(--color-text-faint)');
+              t.textContent = d.date.slice(5);
+              svg.appendChild(t);
+            });
+            const g = el('div', 'kc-group');
+            const row = el('div', 'kc-group-row');
+            row.appendChild(svg);
+            g.appendChild(row);
+            page.appendChild(g);
+          }
+
+          const modelGroup = el('div', 'kc-group');
+          for (const m of (r.byModel || []).slice(0, 6)) {
+            const row = el('div', 'kc-group-row');
+            row.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;';
+            row.append(el('span', null, m.model), el('span', null, `${fmtTokens(m.tokens)} · ¥${m.cost.toFixed(2)}`));
+            row.lastChild.style.cssText = 'color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
+            modelGroup.appendChild(row);
+          }
+          page.appendChild(modelGroup);
+
+          const sessTitle = el('div', null, tr('Top 会话', 'Top sessions'));
+          sessTitle.style.cssText = 'font-size:11px;color:var(--color-text-faint);';
+          page.appendChild(sessTitle);
+          const sessGroup = el('div', 'kc-group');
+          for (const s of (r.bySession || []).slice(0, 5)) {
+            const row = el('div', 'kc-group-row');
+            row.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;';
+            row.append(el('span', null, s.sessionId), el('span', null, `${fmtTokens(s.tokens)} · ¥${s.cost.toFixed(2)}`));
+            row.lastChild.style.cssText = 'color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
+            sessGroup.appendChild(row);
+          }
+          page.appendChild(sessGroup);
+
+          elRoot.replaceChildren(page);
+        };
+        await render();
+        const timer = setInterval(render, 60000);
+        return () => {
+          clearInterval(timer);
           elRoot.replaceChildren();
         };
       },

@@ -1,10 +1,12 @@
-import { getQuota } from './quota-core.mjs';
+import { getQuota, getCachedQuota } from './quota-core.mjs';
+import { aggregateUsage } from './usage.mjs';
+import { predictExhaustion } from './predict.mjs';
 
 const TOOLS = [
   {
     name: 'get_quota',
     description:
-      '读取账号额度窗口（剩余比例与重置时间）、本会话已用 token 与模型，并记录/返回额度历史用于趋势图。支持多账号：accounts 列出全部凭据，account 指定要查询的账号。标签为中英双语对象。只读。',
+      '读取账号额度窗口（剩余比例与重置时间）、本会话已用 token 与模型，并记录/返回额度历史。支持多账号：accounts 列出全部凭据，account 指定账号。标签为中英双语对象。只读。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -13,10 +15,38 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'get_usage_report',
+    description:
+      '用量报表：按天/按模型/按会话聚合最近 N 天的 token 与估算花费（来自本地 wire.jsonl）。只读。',
+    inputSchema: {
+      type: 'object',
+      properties: { days: { type: 'number', description: '统计天数，默认 7。' } },
+    },
+  },
+  {
+    name: 'get_prediction',
+    description:
+      '耗尽预测：按历史燃烧速率推算各额度窗口预计何时用完，及是否会在重置前耗尽。样本不足返回低置信度。只读。',
+    inputSchema: {
+      type: 'object',
+      properties: { account: { type: 'string', description: '账号凭据文件名；缺省取第一个。' } },
+    },
+  },
 ];
 
 function send(msg) {
   process.stdout.write(JSON.stringify(msg) + '\n');
+}
+
+async function callTool(name, args) {
+  if (name === 'get_quota') return getQuota(args);
+  if (name === 'get_usage_report') return aggregateUsage({ days: typeof args.days === 'number' ? args.days : 7 });
+  if (name === 'get_prediction') {
+    const q = await getCachedQuota({ account: args.account || null });
+    return { ok: q.ok, account: q.account, predictions: predictExhaustion(q.windows || [], q.history || []), error: q.error || null };
+  }
+  throw new Error(`unknown tool ${name}`);
 }
 
 async function handle(req) {
@@ -28,7 +58,7 @@ async function handle(req) {
       result: {
         protocolVersion: (params && params.protocolVersion) || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'kimi-quota-card', version: '0.3.0' },
+        serverInfo: { name: 'kimi-quota-card', version: '0.4.0' },
       },
     });
   } else if (method === 'notifications/initialized' || method === 'initialized') {
@@ -38,13 +68,8 @@ async function handle(req) {
   } else if (method === 'tools/list') {
     send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
   } else if (method === 'tools/call') {
-    const name = params && params.name;
-    if (name !== 'get_quota') {
-      send({ jsonrpc: '2.0', id, error: { code: -32602, message: `unknown tool ${name}` } });
-      return;
-    }
     try {
-      const data = await getQuota((params && params.arguments) || {});
+      const data = await callTool(params && params.name, (params && params.arguments) || {});
       send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } });
     } catch (e) {
       send({
