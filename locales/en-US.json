@@ -1,11 +1,15 @@
 {
   "displayName": "Quota Gauge",
-  "description": "A quota gauge in the session info panel: multi-account switching, window remaining and trend chart, session tokens, live output speed, model and estimated cost, low/exhausted desktop alerts, bilingual (Chinese/English).",
+  "description": "A quota gauge in the session info panel: multi-account, window remaining and trend, exhaustion prediction, usage reports, budget guard, tokens/speed/model/cost, desktop alerts, bilingual.",
   "sessionCards": { "quota": "Quota" },
+  "panels": { "usage-report": "Usage Report" },
   "settings": {
     "warnThreshold": { "title": "Low-quota alert threshold (remaining %)", "description": "The card turns to a warning color when any window falls below this remaining percentage." },
     "showCost": { "title": "Show estimated cost" },
     "notifyEnabled": { "title": "Desktop notification on low/exhausted quota", "description": "Sends a system desktop notification (macOS) when any window is exhausted or below the threshold; each state notifies once." },
+    "reportDays": { "title": "Usage report window (days)" },
+    "guardMode": { "title": "Budget guard mode", "description": "off disables; warn injects a wrap-up note to the agent when low; block blocks tool calls when exhausted. Fail-open on errors." },
+    "guardThreshold": { "title": "Budget guard threshold (remaining %)" },
     "language": { "title": "Language / 语言" }
   }
 }

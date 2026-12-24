@@ -17,6 +17,9 @@
 - **多账号切换**：自动枚举本机所有登录凭据，多账号时卡片顶部显示切换下拉框，选择会被记住；每个账号标注区域（国内/国际）。
 - **额度窗口剩余**：动态渲染官方返回的所有窗口（5 小时 / 7 天 / 月度总额 / 月度代码等），带剩余比例条与重置倒计时。
 - **额度趋势图**：每次取数把各窗口已用比例记入本地历史，卡片用最紧张的窗口画一条剩余比例迷你曲线，一眼看出额度消耗走势。
+- **耗尽预测**：按历史燃烧速率推算各窗口"预计可用多久"，并判断是否会在重置前耗尽；样本不足时显示采样中，避免误导（粗估）。
+- **用量报表**：按天 / 按模型 / 按会话聚合最近 N 天 token 与估算花费。稳定版用 `/kimi-quota-card:report` 命令出表；含图形宿主时出柱状图面板。
+- **预算守卫**：低额时给 agent 注入"请收尾"提示（warn），额度耗尽时可拦截工具调用（block）；fail-open，异常不阻断输入。不强制切换模型。
 - **本会话已用 token**：精确计数，分开显示输入 / 输出 / 缓存读取（来自本地会话遥测 `wire.jsonl`）。
 - **实时输出速度**：订阅会话流式输出估算 tok/s，模型正在生成时实时跳动。
 - **模型标记**：显示当前模型，highspeed 模型标注 `⚡2x`（双倍额度消耗）。
@@ -53,11 +56,14 @@
 **稳定版即可用（不依赖图形宿主）：**
 
 - **聊天里查额度**：输入 `/kimi-quota-card:quota`，Agent 调用取数服务并在对话中展示完整额度报告（窗口剩余 / 本会话 token / 模型 / 估算花费 / 低额提醒）。
+- **用量报表**：输入 `/kimi-quota-card:report [天数]`，出按天 / 按模型 / Top 会话的 token 与花费表。
 - **桌面通知**：额度耗尽或低于阈值时自动发送系统通知（macOS），无需任何操作。
+- **预算守卫**：低额时自动给 agent 注入收尾提示（默认 warn），可在设置改 block/off。
 
 **需要图形宿主（Canary 或含该功能的稳定版）：**
 
-- 右侧「会话信息」面板里的常驻额度卡（趋势图、账号切换、实时速度）。
+- 右侧「会话信息」面板里的常驻额度卡（趋势图、耗尽预测、账号切换、实时速度）。
+- 「用量报表」侧栏面板（按天柱状图 + 模型 / Top 会话明细）。
 
 ## 工作原理
 
@@ -66,15 +72,22 @@
   ├─ 枚举 ~/.kimi-code/credentials 全部凭据 → 多账号列表
   ├─ 读所选账号 OAuth token → GET 官方 /usages（额度窗口）
   ├─ 解析当前会话 wire.jsonl 的 usage.record → 精确 token 总量与模型
-  └─ 把各窗口已用比例追加进 plugin-data 历史（趋势图数据源）
+  ├─ 把各窗口已用比例追加进 plugin-data 历史（趋势图数据源）
+  ├─ get_usage_report：跨会话聚合按天/模型/会话用量（rollup 缓存）
+  └─ get_prediction：历史斜率 → 耗尽 ETA（共享额度缓存 TTL 60s）
         ↓ ctx.mcp.callTool
 会话卡 (沙箱 iframe, activate(ctx))
-  ├─ 账号切换器 / 额度条 / 趋势曲线 / token / 模型 / 估算花费 / 低额提醒
+  ├─ 账号切换器 / 额度条 / 趋势曲线 / 预计可用 / token / 模型 / 估算花费 / 低额提醒
   ├─ ctx.session.onEvent 订阅流式输出 → 实时 tok/s
-  └─ 把通知配置写入 plugin-data/notify-config.json
+  └─ 把通知/守卫配置写入 plugin-data
+
+用量报表面板 (沙箱 iframe)：按天柱状图 + 模型 / Top 会话明细
 
 通知守卫 (SessionHeartbeat hook, 每 60s, 本地进程)
   └─ 读 notify-config.json → 查各账号额度 → 耗尽/低额时 osascript 桌面通知（按状态去重）
+
+预算守卫 (UserPromptSubmit hook, 本地进程)
+  └─ 读 guard-config.json → 低额注入收尾提示(warn) / 耗尽拦截(block)，fail-open
 ```
 
 卡片 UI 跑在隔离沙箱里，无法直接读取宿主凭据；取数由本地进程助手完成，二者通过插件自带的 MCP 服务通信。这是官方推荐的混合扩展模式。
@@ -93,6 +106,9 @@
 | `warnThreshold` | number | 15 | 低额提醒阈值：任一窗口剩余低于该百分比时告警 |
 | `showCost` | boolean | true | 是否显示估算花费 |
 | `notifyEnabled` | boolean | true | 是否发送额度耗尽/低额桌面通知（macOS） |
+| `reportDays` | number | 7 | 用量报表统计天数 |
+| `guardMode` | select | warn | 预算守卫：`off` 关闭 / `warn` 注入收尾提示 / `block` 耗尽时拦截 |
+| `guardThreshold` | number | 15 | 预算守卫触发阈值（剩余 %） |
 | `language` | select | auto | 语言：`auto` 跟随宿主 / `zh` 中文 / `en` English |
 
 ## 本地开发 / 预览
