@@ -6,8 +6,14 @@
 
 ![screenshot](docs/screenshot.png)
 
+英文版 / English:
+
+![screenshot-en](docs/screenshot-en.png)
+
 ## 功能
 
+- **额度耗尽/低额桌面通知**：任一窗口额度耗尽或低于阈值时发送系统桌面通知（macOS），每个状态只通知一次、重置后恢复，不会刷屏；通知文案中英双语。
+- **中英双语**：卡片全部文案、单位、倒计时、告警与通知支持中文/英文，可跟随宿主语言或在设置里手动指定，切换即时生效。
 - **多账号切换**：自动枚举本机所有登录凭据，多账号时卡片顶部显示切换下拉框，选择会被记住；每个账号标注区域（国内/国际）。
 - **额度窗口剩余**：动态渲染官方返回的所有窗口（5 小时 / 7 天 / 月度总额 / 月度代码等），带剩余比例条与重置倒计时。
 - **额度趋势图**：每次取数把各窗口已用比例记入本地历史，卡片用最紧张的窗口画一条剩余比例迷你曲线，一眼看出额度消耗走势。
@@ -53,7 +59,11 @@
         ↓ ctx.mcp.callTool
 会话卡 (沙箱 iframe, activate(ctx))
   ├─ 账号切换器 / 额度条 / 趋势曲线 / token / 模型 / 估算花费 / 低额提醒
-  └─ ctx.session.onEvent 订阅流式输出 → 实时 tok/s
+  ├─ ctx.session.onEvent 订阅流式输出 → 实时 tok/s
+  └─ 把通知配置写入 plugin-data/notify-config.json
+
+通知守卫 (SessionHeartbeat hook, 每 60s, 本地进程)
+  └─ 读 notify-config.json → 查各账号额度 → 耗尽/低额时 osascript 桌面通知（按状态去重）
 ```
 
 卡片 UI 跑在隔离沙箱里，无法直接读取宿主凭据；取数由本地进程助手完成，二者通过插件自带的 MCP 服务通信。这是官方推荐的混合扩展模式。
@@ -71,6 +81,8 @@
 | --- | --- | --- | --- |
 | `warnThreshold` | number | 15 | 低额提醒阈值：任一窗口剩余低于该百分比时告警 |
 | `showCost` | boolean | true | 是否显示估算花费 |
+| `notifyEnabled` | boolean | true | 是否发送额度耗尽/低额桌面通知（macOS） |
+| `language` | select | auto | 语言：`auto` 跟随宿主 / `zh` 中文 / `en` English |
 
 ## 本地开发 / 预览
 

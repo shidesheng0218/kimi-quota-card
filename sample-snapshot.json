@@ -4,33 +4,51 @@
   "accounts": [
     {
       "id": "kimi-code.json",
-      "label": "默认账号（国内）"
+      "label": {
+        "zh": "默认账号（国内）",
+        "en": "Default account (CN)"
+      }
     },
     {
       "id": "kimi-code-env-demo.json",
-      "label": "账号 demo（国际）"
+      "label": {
+        "zh": "账号 demo（国际）",
+        "en": "Account demo (Global)"
+      }
     }
   ],
   "account": "kimi-code.json",
-  "region": "国内",
+  "region": {
+    "zh": "国内",
+    "en": "CN"
+  },
   "windows": [
     {
       "key": "limit_5h",
-      "label": "5 小时",
+      "label": {
+        "zh": "5 小时",
+        "en": "5 hours"
+      },
       "usedRatio": 0.38,
       "remainingRatio": 0.62,
       "resetTime": "2026-12-24T10:00:00Z"
     },
     {
       "key": "limit_7d",
-      "label": "7 天",
+      "label": {
+        "zh": "7 天",
+        "en": "7 days"
+      },
       "usedRatio": 0.69,
       "remainingRatio": 0.31,
       "resetTime": "2026-12-27T06:00:00Z"
     },
     {
       "key": "limit_month_total",
-      "label": "月度总额",
+      "label": {
+        "zh": "月度总额",
+        "en": "Monthly total"
+      },
       "usedRatio": 0.88,
       "remainingRatio": 0.12,
       "resetTime": "2026-12-31T16:00:00Z"
@@ -48,145 +66,145 @@
   },
   "history": [
     {
-      "t": 1798011365681,
+      "t": 1798012411308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.5
     },
     {
-      "t": 1798014965681,
+      "t": 1798016011308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.5165
     },
     {
-      "t": 1798018565681,
+      "t": 1798019611308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.533
     },
     {
-      "t": 1798022165681,
+      "t": 1798023211308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.5496
     },
     {
-      "t": 1798025765681,
+      "t": 1798026811308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.5661
     },
     {
-      "t": 1798029365681,
+      "t": 1798030411308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.5826
     },
     {
-      "t": 1798032965681,
+      "t": 1798034011308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.5991
     },
     {
-      "t": 1798036565681,
+      "t": 1798037611308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.6157
     },
     {
-      "t": 1798040165681,
+      "t": 1798041211308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.6322
     },
     {
-      "t": 1798043765681,
+      "t": 1798044811308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.6487
     },
     {
-      "t": 1798047365681,
+      "t": 1798048411308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.6652
     },
     {
-      "t": 1798050965681,
+      "t": 1798052011308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.6817
     },
     {
-      "t": 1798054565681,
+      "t": 1798055611308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.6983
     },
     {
-      "t": 1798058165681,
+      "t": 1798059211308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.7148
     },
     {
-      "t": 1798061765681,
+      "t": 1798062811308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.7313
     },
     {
-      "t": 1798065365681,
+      "t": 1798066411308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.7478
     },
     {
-      "t": 1798068965681,
+      "t": 1798070011308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.7643
     },
     {
-      "t": 1798072565681,
+      "t": 1798073611308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.7809
     },
     {
-      "t": 1798076165681,
+      "t": 1798077211308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.7974
     },
     {
-      "t": 1798079765681,
+      "t": 1798080811308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.8139
     },
     {
-      "t": 1798083365681,
+      "t": 1798084411308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.8304
     },
     {
-      "t": 1798086965681,
+      "t": 1798088011308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.847
     },
     {
-      "t": 1798090565681,
+      "t": 1798091611308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.8635
     },
     {
-      "t": 1798094165681,
+      "t": 1798095211308,
       "limit_5h": 0.38,
       "limit_7d": 0.69,
       "limit_month_total": 0.88

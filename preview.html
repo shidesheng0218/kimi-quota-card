@@ -45,18 +45,27 @@
 <body>
   <div>
     <div class="panel">
-      <div class="panel-title">会话信息</div>
+      <div class="panel-title" id="panel-title">会话信息</div>
       <div class="card-header">
         <span class="chev">▾</span>
-        <span class="title">额度</span>
+        <span class="title" id="card-title">额度</span>
         <span class="summary"><span id="sum-text">…</span><span id="sum-dot" class="dot"></span></span>
       </div>
       <div class="card-body" id="card-body"></div>
     </div>
-    <div class="note" id="note">预览：运行真实 dist/index.js + 数据快照（本地为真实数据，仓库内为示例数据）。阈值临时设为 20% 以演示低额提醒（默认 15%）。App 内显示需 Canary 宿主。</div>
+    <div class="note" id="note"></div>
   </div>
 <script type="module">
-  const forceSample = new URLSearchParams(location.search).has('sample');
+  const params = new URLSearchParams(location.search);
+  const forceSample = params.has('sample');
+  const langParam = params.get('lang');           // 'zh' | 'en' | null(auto)
+  const lang = langParam === 'en' ? 'en' : 'zh';
+  document.getElementById('panel-title').textContent = lang === 'en' ? 'Session info' : '会话信息';
+  document.getElementById('card-title').textContent = lang === 'en' ? 'Quota' : '额度';
+  document.getElementById('note').textContent = lang === 'en'
+    ? 'Preview: runs the real dist/index.js with a data snapshot (synthetic in-repo). Threshold set to 20% to demo the low-quota alert (default 15%). In-app display needs the stable UI host.'
+    : '预览：运行真实 dist/index.js + 数据快照（仓库内为示例数据）。阈值临时设为 20% 以演示低额提醒（默认 15%）。App 内显示需正式版图形宿主。';
+
   let snapshot = null;
   if (!forceSample) {
     try {
@@ -66,12 +75,19 @@
     } catch { snapshot = null; }
   }
   if (!snapshot) snapshot = await (await fetch('./sample-snapshot.json')).json();
+
+  const noopSub = () => ({ dispose() {} });
   const mounts = {};
   const ctx = {
     subscriptions: [],
-    settings: { get: async (k) => (k === 'warnThreshold' ? 20 : k === 'showCost' ? true : undefined) },
+    env: { locale: lang, onChange: noopSub },
+    settings: {
+      get: async (k) => ({ warnThreshold: 20, showCost: true, notifyEnabled: true, language: langParam || 'auto' }[k]),
+      onChange: noopSub,
+    },
     storage: { get: async () => null, set: async () => {}, delete: async () => {}, keys: async () => [] },
-    session: { getCurrent: async () => ({ id: 'preview' }), onEvent: () => ({ dispose() {} }) },
+    fs: { writeText: async () => {}, readText: async () => null, list: async () => [], delete: async () => {} },
+    session: { getCurrent: async () => ({ id: 'preview' }), onEvent: noopSub },
     mcp: { callTool: async () => ({ content: [{ type: 'text', text: JSON.stringify(snapshot) }] }) },
     ui: { registerSessionCard: (def) => { mounts[def.id] = def; return { dispose() {} }; } },
   };

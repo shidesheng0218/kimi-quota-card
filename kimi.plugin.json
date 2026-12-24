@@ -1,9 +1,9 @@
 {
   "name": "kimi-quota-card",
   "displayName": "额度仪表",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "apiVersion": 1,
-  "description": "会话信息面板里的额度仪表：多账号切换、窗口剩余与趋势图、本会话已用 token、实时输出速度、模型与估算花费，低额提醒。",
+  "description": "会话信息面板里的额度仪表：多账号切换、窗口剩余与趋势图、本会话已用 token、实时输出速度、模型与估算花费，低额/耗尽桌面通知，中英双语。",
   "icon": "./icon.svg",
   "main": "./dist/index.js",
   "sessionCards": [
@@ -22,6 +22,24 @@
       "title": "显示估算花费",
       "type": "boolean",
       "default": true
+    },
+    {
+      "key": "notifyEnabled",
+      "title": "额度耗尽/低额桌面通知",
+      "description": "任一窗口额度耗尽或低于阈值时发送系统桌面通知（macOS），每个状态只通知一次。",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "language",
+      "title": "语言 / Language",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "label": "跟随系统 / Auto", "value": "auto" },
+        { "label": "中文", "value": "zh" },
+        { "label": "English", "value": "en" }
+      ]
     }
   ],
   "mcpServers": {
@@ -30,6 +48,13 @@
       "args": ["./server/quota-mcp.mjs"]
     }
   },
+  "hooks": [
+    {
+      "event": "SessionHeartbeat",
+      "command": "node ./server/notify-check.mjs",
+      "timeout": 60
+    }
+  ],
   "permissions": {
     "scopes": ["session:read"]
   },

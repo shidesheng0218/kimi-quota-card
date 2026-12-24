@@ -1,9 +1,11 @@
 {
   "displayName": "额度仪表",
-  "description": "会话信息面板里的额度仪表：窗口剩余、本会话已用 token、实时输出速度、模型与估算花费，低额提醒。",
+  "description": "会话信息面板里的额度仪表：多账号切换、窗口剩余与趋势图、本会话已用 token、实时输出速度、模型与估算花费，低额/耗尽桌面通知，中英双语。",
   "sessionCards": { "quota": "额度" },
   "settings": {
     "warnThreshold": { "title": "低额提醒阈值（剩余 %）", "description": "任一额度窗口剩余低于该百分比时，卡片变为警告色并提示。" },
-    "showCost": { "title": "显示估算花费" }
+    "showCost": { "title": "显示估算花费" },
+    "notifyEnabled": { "title": "额度耗尽/低额桌面通知", "description": "任一窗口额度耗尽或低于阈值时发送系统桌面通知（macOS），每个状态只通知一次。" },
+    "language": { "title": "语言 / Language" }
   }
 }
