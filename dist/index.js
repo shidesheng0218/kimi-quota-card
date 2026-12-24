@@ -3,6 +3,11 @@ const PRICE = { input: 20, output: 100, cacheRead: 2, cacheCreation: 20 };
 const CHARS_PER_TOKEN = 3;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+const clamp = (v, fallback, min, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+
 function resolveLang(setting, locale) {
   if (setting === 'zh' || setting === 'en') return setting;
   return String(locale || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -100,13 +105,13 @@ export async function activate(ctx) {
   let lang = resolveLang(language, ctx.env && ctx.env.locale);
 
   const loadSettings = async () => {
-    threshold = Number((await ctx.settings.get('warnThreshold')) ?? 15) || 15;
+    threshold = clamp(await ctx.settings.get('warnThreshold'), 15, 0, 100);
     showCost = (await ctx.settings.get('showCost')) ?? true;
     notifyEnabled = (await ctx.settings.get('notifyEnabled')) ?? true;
     language = (await ctx.settings.get('language')) || 'auto';
     guardMode = (await ctx.settings.get('guardMode')) || 'warn';
-    guardThreshold = Number((await ctx.settings.get('guardThreshold')) ?? 15) || 15;
-    reportDays = Number((await ctx.settings.get('reportDays')) ?? 7) || 7;
+    guardThreshold = clamp(await ctx.settings.get('guardThreshold'), 15, 0, 100);
+    reportDays = clamp(await ctx.settings.get('reportDays'), 7, 1, 90);
     lang = resolveLang(language, ctx.env && ctx.env.locale);
   };
   await loadSettings();
@@ -163,12 +168,14 @@ export async function activate(ctx) {
       await loadSettings();
       await writeNotifyConfig();
       rerenderAll();
+      ctx.ui.registerPanel(makePanelDef());
     }),
   );
   ctx.subscriptions.push(
     ctx.env.onChange((env) => {
       lang = resolveLang(language, env && env.locale);
       rerenderAll();
+      ctx.ui.registerPanel(makePanelDef());
     }),
   );
 
@@ -300,6 +307,8 @@ export async function activate(ctx) {
             const p = pred && (pred.predictions || []).find((x) => x.key === tightest.key);
             let etaText;
             if (!p || p.confidence === 'low') etaText = tr('采样中…', 'Sampling…');
+            else if (p.resetExpired) etaText = tr('窗口即将重置', 'Window resetting soon');
+            else if (p.trend === 'recovering') etaText = tr('额度回升中', 'Recovering');
             else if (p.resetsBeforeExhaust) etaText = tr('重置前不会耗尽', 'Won’t exhaust before reset');
             else if (p.etaHours == null) etaText = tr('消耗平稳', 'Stable');
             else if (p.etaHours >= 24) etaText = tr(`≈ ${(p.etaHours / 24).toFixed(1)} 天`, `≈ ${(p.etaHours / 24).toFixed(1)} days`);
@@ -420,11 +429,10 @@ export async function activate(ctx) {
     }),
   );
 
-  ctx.subscriptions.push(
-    ctx.ui.registerPanel({
-      id: 'usage-report',
-      title: tr('用量报表', 'Usage Report'),
-      expandable: true,
+  const makePanelDef = () => ({
+    id: 'usage-report',
+    title: tr('用量报表', 'Usage Report'),
+    expandable: true,
       async mount(elRoot) {
         const money = (v) => Number(v || 0).toFixed(2);
         const render = async () => {
@@ -514,6 +522,6 @@ export async function activate(ctx) {
           elRoot.replaceChildren();
         };
       },
-    }),
-  );
+  });
+  ctx.subscriptions.push(ctx.ui.registerPanel(makePanelDef()));
 }

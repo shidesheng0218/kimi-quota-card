@@ -1,4 +1,4 @@
-import { getQuota, getCachedQuota } from './quota-core.mjs';
+import { getQuota, getCachedQuota, clampNumber } from './quota-core.mjs';
 import { aggregateUsage } from './usage.mjs';
 import { predictExhaustion } from './predict.mjs';
 
@@ -41,7 +41,7 @@ function send(msg) {
 
 async function callTool(name, args) {
   if (name === 'get_quota') return getQuota(args);
-  if (name === 'get_usage_report') return aggregateUsage({ days: typeof args.days === 'number' ? args.days : 7 });
+  if (name === 'get_usage_report') return aggregateUsage({ days: clampNumber(args.days, 7, 1, 90) });
   if (name === 'get_prediction') {
     const q = await getCachedQuota({ account: args.account || null });
     return { ok: q.ok, account: q.account, predictions: predictExhaustion(q.windows || [], q.history || []), error: q.error || null };

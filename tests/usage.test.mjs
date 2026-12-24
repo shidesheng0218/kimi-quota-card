@@ -101,3 +101,10 @@ test('session title read from state.json with fallback', () => {
   assert.equal(r.bySession[0].title, '我的会话');
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('days window excludes records older than the window (cross-day)', () => {
+  const root = makeFixture();
+  const r = aggregateUsage({ days: 1, sessionsDir: root });
+  assert.equal(r.totals.tokens, 3000);
+  fs.rmSync(root, { recursive: true, force: true });
+});

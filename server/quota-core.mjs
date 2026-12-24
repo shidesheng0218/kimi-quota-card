@@ -7,10 +7,16 @@ import { execFile } from 'node:child_process';
 export const HOME = path.join(os.homedir(), '.kimi-code');
 const CRED_DIR = path.join(HOME, 'credentials');
 const SESSIONS_DIR = path.join(HOME, 'sessions');
-export const DATA_DIR = path.join(HOME, 'plugin-data', 'kimi-quota-card', 'global');
+export const DATA_DIR = process.env.KIMI_QUOTA_DATA_DIR || path.join(HOME, 'plugin-data', 'kimi-quota-card', 'global');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
 const NOTIFY_STATE_FILE = path.join(DATA_DIR, 'notify-state.json');
 const HISTORY_CAP = 300;
+
+export function clampNumber(value, fallback, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
 
 const BASES = [
   { base: 'https://api.kimi.com/coding/v1', region: { zh: '国内', en: 'CN' } },
@@ -266,7 +272,7 @@ export async function getQuota(args) {
         : { zh: `额度接口请求失败：${e.message}`, en: `Quota API request failed: ${e.message}` };
     result.history = readHistory()[chosen.id] || [];
   }
-  writeQuotaCache(chosen.id, result);
+  if (result.ok) writeQuotaCache(chosen.id, result);
   return result;
 }
 
@@ -353,9 +359,10 @@ function readCacheMap(cacheFile) {
 }
 
 export function writeQuotaCache(account, result, cacheFile = QUOTA_CACHE_FILE) {
-  if (!account) return;
+  if (!account || !result || !result.ok) return;
   const map = readCacheMap(cacheFile);
-  map[account] = { t: Date.now(), result };
+  const { session, ...accountLevel } = result;
+  map[account] = { t: Date.now(), result: accountLevel };
   try {
     fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
     fs.writeFileSync(cacheFile, JSON.stringify(map));
@@ -382,6 +389,6 @@ export async function getCachedQuota({
   if (c && Date.now() - c.t < maxAgeMs) return c.result;
   if (!fetchOnMiss) return { ok: false, windows: [], accounts: [], history: [] };
   const result = await fetcher({ account: acct, sessionId });
-  writeQuotaCache(acct, result, cacheFile);
+  writeQuotaCache(result.account || acct, result, cacheFile);
   return result;
 }

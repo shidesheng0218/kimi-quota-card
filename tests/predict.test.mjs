@@ -72,3 +72,18 @@ test('absurdly large eta is capped to null', () => {
   const [p] = predictExhaustion(windows, hist);
   assert.equal(p.etaHours, null);
 });
+
+test('recovering usage reports trend recovering', () => {
+  const base = Date.now() - 4 * HOUR;
+  const hist = [0.5, 0.48, 0.46, 0.44, 0.42].map((used, i) => ({ t: base + i * HOUR, limit_month_total: used }));
+  const windows = [{ key: 'limit_month_total', label, remainingRatio: 0.58, resetTime: null }];
+  const [p] = predictExhaustion(windows, hist);
+  assert.equal(p.trend, 'recovering');
+  assert.equal(p.etaHours, null);
+});
+
+test('expired resetTime flags resetExpired', () => {
+  const windows = [{ key: 'limit_month_total', label, remainingRatio: 0.5, resetTime: new Date(Date.now() - HOUR).toISOString() }];
+  const [p] = predictExhaustion(windows, steadyHistory());
+  assert.equal(p.resetExpired, true);
+});

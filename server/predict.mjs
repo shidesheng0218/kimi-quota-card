@@ -35,9 +35,11 @@ export function predictExhaustion(windows, history) {
 
     let etaHours = null;
     let resetsBeforeExhaust = false;
-    if (confidence === 'high' && remaining !== null) {
+    let trend = 'unknown';
+    if (confidence === 'high') {
       const slope = slopePerHour(samples, w.key);
-      if (slope >= MIN_SLOPE) {
+      trend = slope < 0 ? 'recovering' : slope < MIN_SLOPE ? 'stable' : 'depleting';
+      if (remaining !== null && slope >= MIN_SLOPE) {
         const eta = remaining / slope;
         if (Number.isFinite(eta) && eta <= MAX_ETA_HOURS) {
           etaHours = eta;
@@ -47,6 +49,7 @@ export function predictExhaustion(windows, history) {
         }
       }
     }
-    return { key: w.key, label: w.label, remainingRatio: w.remainingRatio, etaHours, resetsBeforeExhaust, confidence };
+    const resetExpired = w.resetTime ? new Date(w.resetTime).getTime() <= Date.now() : false;
+    return { key: w.key, label: w.label, remainingRatio: w.remainingRatio, etaHours, resetsBeforeExhaust, confidence, trend, resetExpired };
   });
 }

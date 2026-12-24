@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { getCachedQuota, writeQuotaCache } from '../server/quota-core.mjs';
+import { getCachedQuota, writeQuotaCache, clampNumber } from '../server/quota-core.mjs';
 
 function tmpCache() {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'quota-cache-')), 'cache.json');
@@ -69,5 +69,21 @@ test('cache is keyed per account: matching account hits, mismatch misses', async
   const miss = await getCachedQuota({ account: 'acct-b', fetchOnMiss: false, cacheFile });
   assert.equal(miss.ok, false);
   assert.deepEqual(miss.windows, []);
+  fs.rmSync(path.dirname(cacheFile), { recursive: true, force: true });
+});
+
+test('clampNumber keeps 0, falls back on non-numeric, clamps range', () => {
+  assert.equal(clampNumber(0, 15, 0, 100), 0);
+  assert.equal(clampNumber('abc', 15, 0, 100), 15);
+  assert.equal(clampNumber(undefined, 7, 1, 90), 7);
+  assert.equal(clampNumber('3', 7, 1, 90), 3);
+  assert.equal(clampNumber(200, 7, 1, 90), 90);
+});
+
+test('failed results are not cached', async () => {
+  const cacheFile = tmpCache();
+  writeQuotaCache('acct-a', { ok: false, windows: [] }, cacheFile);
+  const r = await getCachedQuota({ account: 'acct-a', fetchOnMiss: false, cacheFile });
+  assert.equal(r.ok, false);
   fs.rmSync(path.dirname(cacheFile), { recursive: true, force: true });
 });

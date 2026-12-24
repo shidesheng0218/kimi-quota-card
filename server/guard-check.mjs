@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { getCachedQuota, DATA_DIR, resolveLanguage } from './quota-core.mjs';
+import { fileURLToPath } from 'node:url';
+import { getCachedQuota, DATA_DIR, resolveLanguage, clampNumber } from './quota-core.mjs';
 
 export function evaluateGuard({ windows, mode = 'warn', threshold = 15, lang = 'zh' }) {
   if (mode === 'off' || !Array.isArray(windows) || windows.length === 0) return { action: 'allow' };
@@ -41,7 +41,7 @@ async function main() {
   try {
     const lang = resolveLanguage(cfg.language);
     const quota = await getCachedQuota({ account: cfg.account, maxAgeMs: 60000, fetchOnMiss: false });
-    result = evaluateGuard({ windows: quota.windows || [], mode: cfg.mode, threshold: Number(cfg.threshold) || 15, lang });
+    result = evaluateGuard({ windows: quota.windows || [], mode: cfg.mode, threshold: clampNumber(cfg.threshold, 15, 0, 100), lang });
   } catch {
     process.exit(0); // fail-open
   }
@@ -55,6 +55,11 @@ async function main() {
   process.exit(0);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
-}
+const invokedDirectly = (() => {
+  try {
+    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (invokedDirectly) main();
