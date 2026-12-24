@@ -6,6 +6,14 @@ import https from 'node:https';
 const HOME = path.join(os.homedir(), '.kimi-code');
 const CRED_DIR = path.join(HOME, 'credentials');
 const SESSIONS_DIR = path.join(HOME, 'sessions');
+const DATA_DIR = path.join(HOME, 'plugin-data', 'kimi-quota-card', 'global');
+const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+const HISTORY_CAP = 300;
+
+const BASES = [
+  { base: 'https://api.kimi.com/coding/v1', region: '国内' },
+  { base: 'https://api.kimi.ai/coding/v1', region: '国际' },
+];
 
 const WINDOW_LABELS = {
   limit_5h: '5 小时',
@@ -15,24 +23,25 @@ const WINDOW_LABELS = {
   limit_month: '月度',
 };
 
-function readCredential() {
+function listAccounts() {
   let files = [];
   try {
-    files = fs.readdirSync(CRED_DIR).filter((f) => f.startsWith('kimi-code') && f.endsWith('.json'));
+    files = fs.readdirSync(CRED_DIR).filter((f) => /^kimi-code.*\.json$/.test(f));
   } catch {
-    return null;
+    return [];
   }
   files.sort((a, b) => (a === 'kimi-code.json' ? -1 : b === 'kimi-code.json' ? 1 : a.localeCompare(b)));
-  for (const f of files) {
+  return files.map((f, i) => {
+    let token = null;
     try {
       const c = JSON.parse(fs.readFileSync(path.join(CRED_DIR, f), 'utf8'));
-      const token = c.access_token || c.accessToken || c.token;
-      if (token) return { token, file: f, expiresAt: c.expires_at };
+      token = c.access_token || c.accessToken || c.token || null;
     } catch {
-      /* skip malformed */
+      /* ignore */
     }
-  }
-  return null;
+    const label = f === 'kimi-code.json' ? '默认账号' : `账号 ${f.replace(/^kimi-code-env-/, '').replace(/\.json$/, '').slice(0, 8) || i + 1}`;
+    return { id: f, label, token };
+  });
 }
 
 function httpGetJson(url, token) {
@@ -47,7 +56,7 @@ function httpGetJson(url, token) {
           if (res.statusCode >= 200 && res.statusCode < 300) {
             try {
               resolve(JSON.parse(body));
-            } catch (e) {
+            } catch {
               reject(new Error('bad json'));
             }
           } else {
@@ -64,11 +73,11 @@ function httpGetJson(url, token) {
 }
 
 async function fetchUsages(token) {
-  const bases = ['https://api.kimi.com/coding/v1', 'https://api.kimi.ai/coding/v1'];
   let lastErr;
-  for (const base of bases) {
+  for (const { base, region } of BASES) {
     try {
-      return await httpGetJson(`${base}/usages`, token);
+      const data = await httpGetJson(`${base}/usages`, token);
+      return { data, region };
     } catch (e) {
       lastErr = e;
       if (e.statusCode && e.statusCode !== 401 && e.statusCode !== 403) break;
@@ -98,15 +107,14 @@ function parseWindows(data) {
 
 function findWire(sessionId) {
   if (sessionId) {
-    const direct = path.join(SESSIONS_DIR);
     let workspaces = [];
     try {
-      workspaces = fs.readdirSync(direct);
+      workspaces = fs.readdirSync(SESSIONS_DIR);
     } catch {
       return null;
     }
     for (const ws of workspaces) {
-      const p = path.join(direct, ws, `session_${sessionId}`, 'agents', 'main', 'wire.jsonl');
+      const p = path.join(SESSIONS_DIR, ws, `session_${sessionId}`, 'agents', 'main', 'wire.jsonl');
       if (fs.existsSync(p)) return p;
     }
   }
@@ -170,27 +178,77 @@ function sumTokens(wirePath) {
   return { ...tot, total: tot.input + tot.output + tot.cacheRead + tot.cacheCreation, model, turns };
 }
 
+function readHistory() {
+  try {
+    return JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function recordHistory(account, windows) {
+  const hist = readHistory();
+  const arr = hist[account] || [];
+  const sample = { t: Date.now() };
+  for (const w of windows) sample[w.key] = w.usedRatio;
+  arr.push(sample);
+  hist[account] = arr.slice(-HISTORY_CAP);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(HISTORY_FILE, JSON.stringify(hist));
+  } catch {
+    /* non-fatal */
+  }
+  return hist[account];
+}
+
 async function getQuota(args) {
   const sessionId = args && args.sessionId ? String(args.sessionId) : null;
+  const accounts = listAccounts();
   const session = sumTokens(findWire(sessionId));
   session.sessionId = sessionId;
-  const result = { ok: true, fetchedAt: new Date().toISOString(), windows: [], session };
-  const cred = readCredential();
-  if (!cred) {
+
+  const result = {
+    ok: true,
+    fetchedAt: new Date().toISOString(),
+    accounts: accounts.map((a) => ({ id: a.id, label: a.label })),
+    account: null,
+    region: null,
+    windows: [],
+    session,
+    history: [],
+  };
+
+  if (accounts.length === 0) {
     result.ok = false;
     result.error = '未找到登录凭据，请先在 Kimi Code 登录。';
     return result;
   }
+
+  const requested = args && args.account ? String(args.account) : null;
+  const chosen = accounts.find((a) => a.id === requested) || accounts[0];
+  result.account = chosen.id;
+  if (!chosen.token) {
+    result.ok = false;
+    result.error = '该账号凭据无效，请重新登录。';
+    return result;
+  }
+
   try {
-    const data = await fetchUsages(cred.token);
+    const { data, region } = await fetchUsages(chosen.token);
+    result.region = region;
     result.windows = parseWindows(data);
+    const acct = result.accounts.find((a) => a.id === chosen.id);
+    if (acct) acct.label = `${acct.label}（${region}）`;
     if (result.windows.length === 0) result.error = '接口未返回额度窗口。';
+    result.history = recordHistory(chosen.id, result.windows);
   } catch (e) {
     result.ok = false;
     result.error =
       e.statusCode === 401 || e.statusCode === 403
         ? '凭据已过期，请在 Kimi Code 重新登录。'
         : `额度接口请求失败：${e.message}`;
+    result.history = readHistory()[chosen.id] || [];
   }
   return result;
 }
@@ -199,10 +257,13 @@ const TOOLS = [
   {
     name: 'get_quota',
     description:
-      '读取当前账号的额度窗口（5h/月度等剩余比例与重置时间）以及指定会话的已用 token、模型。只读，不修改任何文件。',
+      '读取账号额度窗口（剩余比例与重置时间）、本会话已用 token 与模型，并记录/返回额度历史用于趋势图。支持多账号：accounts 列出全部凭据，account 指定要查询的账号。只读。',
     inputSchema: {
       type: 'object',
-      properties: { sessionId: { type: 'string', description: '会话 ID；缺省取最近活跃的会话。' } },
+      properties: {
+        sessionId: { type: 'string', description: '会话 ID；缺省取最近活跃会话。' },
+        account: { type: 'string', description: '账号凭据文件名；缺省取第一个。' },
+      },
     },
   },
 ];
@@ -220,11 +281,11 @@ async function handle(req) {
       result: {
         protocolVersion: (params && params.protocolVersion) || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'kimi-quota-card', version: '0.1.0' },
+        serverInfo: { name: 'kimi-quota-card', version: '0.2.0' },
       },
     });
   } else if (method === 'notifications/initialized' || method === 'initialized') {
-    /* notification, no response */
+    /* notification */
   } else if (method === 'ping') {
     send({ jsonrpc: '2.0', id, result: {} });
   } else if (method === 'tools/list') {

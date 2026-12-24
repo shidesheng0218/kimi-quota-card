@@ -37,6 +37,8 @@
   .kc-status--warning { background: var(--color-warning); } .kc-status--danger { background: var(--color-danger); }
   .kc-status--muted { background: var(--color-text-faint); }
   .kc-empty { font-size: 12px; color: var(--color-text-muted); padding: 8px 0; }
+  .kc-select { appearance: none; background: var(--color-fill-1); border: 1px solid var(--color-line);
+               border-radius: 8px; padding: 6px 10px; color: var(--color-text); font-family: var(--font-ui); }
   .note { width: 280px; margin-top: 14px; font-size: 11px; color: #8f959e; line-height: 1.6; }
 </style>
 </head>
@@ -68,6 +70,7 @@
   const ctx = {
     subscriptions: [],
     settings: { get: async (k) => (k === 'warnThreshold' ? 20 : k === 'showCost' ? true : undefined) },
+    storage: { get: async () => null, set: async () => {}, delete: async () => {}, keys: async () => [] },
     session: { getCurrent: async () => ({ id: 'preview' }), onEvent: () => ({ dispose() {} }) },
     mcp: { callTool: async () => ({ content: [{ type: 'text', text: JSON.stringify(snapshot) }] }) },
     ui: { registerSessionCard: (def) => { mounts[def.id] = def; return { dispose() {} }; } },

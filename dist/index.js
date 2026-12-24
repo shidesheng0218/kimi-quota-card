@@ -1,6 +1,7 @@
 const SERVER = 'quota';
 const PRICE = { input: 20, output: 100, cacheRead: 2, cacheCreation: 20 };
 const CHARS_PER_TOKEN = 3;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function fmtTokens(n) {
   if (n >= 100000000) return (n / 100000000).toFixed(2) + ' 亿';
@@ -65,9 +66,62 @@ function groupRow(label, valueNode) {
   return row;
 }
 
+function sparkline(history, key, tone) {
+  const w = 220;
+  const h = 36;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.style.cssText = 'width:100%;height:36px;display:block;';
+  const pts = (history || []).filter((p) => typeof p[key] === 'number');
+  const color =
+    tone === 'danger' ? 'var(--color-danger)' : tone === 'warning' ? 'var(--color-warning)' : 'var(--color-accent)';
+  if (pts.length === 0) {
+    const t = document.createElementNS(SVG_NS, 'text');
+    t.setAttribute('x', '4');
+    t.setAttribute('y', '22');
+    t.setAttribute('font-size', '11');
+    t.setAttribute('fill', 'var(--color-text-faint)');
+    t.textContent = '采样中…';
+    svg.appendChild(t);
+    return svg;
+  }
+  const n = pts.length;
+  const coords = pts.map((p, i) => {
+    const x = n === 1 ? w / 2 : (i / (n - 1)) * w;
+    const remaining = Math.max(0, Math.min(1, 1 - p[key]));
+    const y = Math.max(2, Math.min(h - 2, h - remaining * h));
+    return [x, y];
+  });
+  if (coords.length >= 2) {
+    const area = document.createElementNS(SVG_NS, 'polygon');
+    const areaPts = `0,${h} ` + coords.map((c) => c.join(',')).join(' ') + ` ${w},${h}`;
+    area.setAttribute('points', areaPts);
+    area.setAttribute('fill', color);
+    area.setAttribute('opacity', '0.12');
+    svg.appendChild(area);
+    const line = document.createElementNS(SVG_NS, 'polyline');
+    line.setAttribute('points', coords.map((c) => c.join(',')).join(' '));
+    line.setAttribute('fill', 'none');
+    line.setAttribute('stroke', color);
+    line.setAttribute('stroke-width', '1.5');
+    line.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(line);
+  }
+  const last = coords[coords.length - 1];
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', last[0]);
+  dot.setAttribute('cy', last[1]);
+  dot.setAttribute('r', '2.5');
+  dot.setAttribute('fill', color);
+  svg.appendChild(dot);
+  return svg;
+}
+
 export async function activate(ctx) {
   const threshold = Number((await ctx.settings.get('warnThreshold')) ?? 15) || 15;
   const showCost = (await ctx.settings.get('showCost')) ?? true;
+  let account = (await ctx.storage.get('account')) || null;
 
   ctx.subscriptions.push(
     ctx.ui.registerSessionCard({
@@ -88,13 +142,14 @@ export async function activate(ctx) {
           if (disposed) return;
           let data;
           try {
-            const res = await ctx.mcp.callTool(SERVER, 'get_quota', { sessionId: sid });
+            const res = await ctx.mcp.callTool(SERVER, 'get_quota', { sessionId: sid, account });
             data = JSON.parse(res.content[0].text);
           } catch (e) {
             card.setSummary('额度不可用', 'muted');
             elRoot.replaceChildren(el('div', 'kc-empty', '取数助手未就绪：' + (e.message || e)));
             return;
           }
+          if (data.account) account = data.account;
 
           const windows = data.windows || [];
           const session = data.session || {};
@@ -105,6 +160,24 @@ export async function activate(ctx) {
 
           const wrap = el('div');
           wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+
+          const accounts = data.accounts || [];
+          if (accounts.length > 1) {
+            const sel = el('select', 'kc-select');
+            sel.style.cssText = 'width:100%;font-size:12px;';
+            for (const a of accounts) {
+              const opt = el('option', null, a.label);
+              opt.value = a.id;
+              if (a.id === account) opt.selected = true;
+              sel.appendChild(opt);
+            }
+            sel.addEventListener('change', async () => {
+              account = sel.value;
+              await ctx.storage.set('account', account);
+              await render();
+            });
+            wrap.appendChild(sel);
+          }
 
           if (data.error) {
             const warn = el('div', null, data.error);
@@ -132,6 +205,18 @@ export async function activate(ctx) {
               }
             }
             wrap.appendChild(g);
+          }
+
+          if (tightest) {
+            const tg = el('div', 'kc-group');
+            const trendRow = el('div', 'kc-group-row');
+            trendRow.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+            const head = el('div');
+            head.style.cssText = 'display:flex;justify-content:space-between;font-size:11px;color:var(--color-text-faint);';
+            head.append(el('span', null, `${tightest.label}趋势`), el('span', null, '剩余比例'));
+            trendRow.append(head, sparkline(data.history, tightest.key, tone));
+            tg.appendChild(trendRow);
+            wrap.appendChild(tg);
           }
 
           const sg = el('div', 'kc-group');
@@ -174,10 +259,8 @@ export async function activate(ctx) {
 
           if (tightest && tightest.remainingRatio * 100 <= threshold) {
             const alert = el('div');
-            alert.style.cssText =
-              'display:flex;align-items:center;gap:8px;font-size:12px;color:var(--color-warning);';
-            const dot = el('span', 'kc-status kc-status--' + tone);
-            alert.appendChild(dot);
+            alert.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:12px;color:var(--color-warning);';
+            alert.appendChild(el('span', 'kc-status kc-status--' + tone));
             alert.appendChild(el('span', null, `${tightest.label}额度偏低，建议收尾或切回常速模型。`));
             wrap.appendChild(alert);
           }
