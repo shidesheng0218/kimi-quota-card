@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "fetchedAt": "2026-12-24T06:00:00.000Z",
+  "windows": [
+    { "key": "limit_5h", "label": "5 小时", "usedRatio": 0.38, "remainingRatio": 0.62, "resetTime": "2026-12-24T10:00:00Z" },
+    { "key": "limit_7d", "label": "7 天", "usedRatio": 0.69, "remainingRatio": 0.31, "resetTime": "2026-12-27T06:00:00Z" },
+    { "key": "limit_month_total", "label": "月度总额", "usedRatio": 0.88, "remainingRatio": 0.12, "resetTime": "2026-12-31T16:00:00Z" }
+  ],
+  "session": {
+    "sessionId": "sample",
+    "input": 91000,
+    "output": 33000,
+    "cacheRead": 1200000,
+    "cacheCreation": 0,
+    "total": 1324000,
+    "model": "kimi-code/k3.1-pro-highspeed",
+    "turns": 42
+  }
+}

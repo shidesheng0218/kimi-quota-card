@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh" data-color-scheme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>额度仪表 · 预览</title>
+<style>
+  :root {
+    --color-bg: #ffffff; --color-surface: #f7f8fa; --color-text: #1f2329;
+    --color-text-muted: #646a73; --color-text-faint: #8f959e; --color-line: #e5e6eb;
+    --color-fill-1: #f2f3f5; --color-fill-2: #e5e6eb; --color-accent: #4fa8ff;
+    --color-warning: #ff9a2e; --color-danger: #f54a45; --color-success: #34c759;
+    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceef1; font-family: var(--font-ui); color: var(--color-text);
+         display: flex; justify-content: center; padding: 40px 16px; }
+  .panel { width: 280px; background: var(--color-bg); border: 1px solid var(--color-line);
+           border-radius: 12px; overflow: hidden; }
+  .panel-title { font-size: 12px; color: var(--color-text-faint); padding: 10px 14px 6px; }
+  .card-header { display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+                 border-top: 1px solid var(--color-line); }
+  .card-header .chev { color: var(--color-text-faint); font-size: 10px; }
+  .card-header .title { font-size: 13px; font-weight: 500; }
+  .card-header .summary { margin-left: auto; font-size: 12px; color: var(--color-text-muted);
+                          font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: var(--color-text-faint); }
+  .dot.success { background: var(--color-success); } .dot.info { background: var(--color-accent); }
+  .dot.warning { background: var(--color-warning); } .dot.danger { background: var(--color-danger); }
+  .dot.muted { background: var(--color-text-faint); }
+  .card-body { padding: 4px 14px 14px; }
+  .kc-group { background: var(--color-surface); border-radius: 16px; padding: 2px 12px; }
+  .kc-group-row { padding: 8px 0; border-top: 1px solid var(--color-line); }
+  .kc-group-row:first-child { border-top: none; }
+  .kc-status { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .kc-status--success { background: var(--color-success); } .kc-status--info { background: var(--color-accent); }
+  .kc-status--warning { background: var(--color-warning); } .kc-status--danger { background: var(--color-danger); }
+  .kc-status--muted { background: var(--color-text-faint); }
+  .kc-empty { font-size: 12px; color: var(--color-text-muted); padding: 8px 0; }
+  .note { width: 280px; margin-top: 14px; font-size: 11px; color: #8f959e; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="panel">
+      <div class="panel-title">会话信息</div>
+      <div class="card-header">
+        <span class="chev">▾</span>
+        <span class="title">额度</span>
+        <span class="summary"><span id="sum-text">…</span><span id="sum-dot" class="dot"></span></span>
+      </div>
+      <div class="card-body" id="card-body"></div>
+    </div>
+    <div class="note" id="note">预览：运行真实 dist/index.js + 数据快照（本地为真实数据，仓库内为示例数据）。阈值临时设为 20% 以演示低额提醒（默认 15%）。App 内显示需 Canary 宿主。</div>
+  </div>
+<script type="module">
+  const forceSample = new URLSearchParams(location.search).has('sample');
+  let snapshot = null;
+  if (!forceSample) {
+    try {
+      const r = await fetch('./snapshot.json');
+      snapshot = r.ok ? await r.json() : null;
+      if (!snapshot || !snapshot.windows) snapshot = null;
+    } catch { snapshot = null; }
+  }
+  if (!snapshot) snapshot = await (await fetch('./sample-snapshot.json')).json();
+  const mounts = {};
+  const ctx = {
+    subscriptions: [],
+    settings: { get: async (k) => (k === 'warnThreshold' ? 20 : k === 'showCost' ? true : undefined) },
+    session: { getCurrent: async () => ({ id: 'preview' }), onEvent: () => ({ dispose() {} }) },
+    mcp: { callTool: async () => ({ content: [{ type: 'text', text: JSON.stringify(snapshot) }] }) },
+    ui: { registerSessionCard: (def) => { mounts[def.id] = def; return { dispose() {} }; } },
+  };
+  const mod = await import('./dist/index.js');
+  await mod.activate(ctx);
+  const card = {
+    setSummary(text, tone) {
+      document.getElementById('sum-text').textContent = text;
+      document.getElementById('sum-dot').className = 'dot ' + (tone || '');
+    },
+  };
+  await mounts.quota.mount(document.getElementById('card-body'), card);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# 本地真实数据快照（含个人额度信息，勿提交）
+snapshot.json
+
+# 依赖与日志
+node_modules/
+*.log
+npm-debug.log*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.vscode/
+.idea/

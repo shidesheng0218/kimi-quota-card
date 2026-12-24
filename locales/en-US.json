@@ -1,0 +1,9 @@
+{
+  "displayName": "Quota Gauge",
+  "description": "A quota gauge in the session info panel: window remaining, session tokens used, live output speed, model and estimated cost, with low-quota alerts.",
+  "sessionCards": { "quota": "Quota" },
+  "settings": {
+    "warnThreshold": { "title": "Low-quota alert threshold (remaining %)", "description": "The card turns to a warning color when any window falls below this remaining percentage." },
+    "showCost": { "title": "Show estimated cost" }
+  }
+}
