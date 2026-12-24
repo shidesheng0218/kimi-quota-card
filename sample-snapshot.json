@@ -250,44 +250,44 @@
     "daily": [
       {
         "date": "2026-12-18",
-        "tokens": 8000000,
-        "cost": 240.0,
+        "tokens": 4000000,
+        "cost": 120.0,
         "turns": 10
       },
       {
         "date": "2026-12-19",
-        "tokens": 16000000,
-        "cost": 480.0,
+        "tokens": 5000000,
+        "cost": 150.0,
         "turns": 20
       },
       {
         "date": "2026-12-20",
-        "tokens": 24000000,
-        "cost": 720.0,
+        "tokens": 6000000,
+        "cost": 180.0,
         "turns": 30
       },
       {
         "date": "2026-12-21",
-        "tokens": 32000000,
-        "cost": 960.0,
+        "tokens": 7000000,
+        "cost": 210.0,
         "turns": 40
       },
       {
         "date": "2026-12-22",
-        "tokens": 40000000,
-        "cost": 1200.0,
+        "tokens": 8000000,
+        "cost": 240.0,
         "turns": 50
       },
       {
         "date": "2026-12-23",
-        "tokens": 48000000,
-        "cost": 1440.0,
+        "tokens": 12000000,
+        "cost": 360.0,
         "turns": 60
       },
       {
         "date": "2026-12-24",
-        "tokens": 56000000,
-        "cost": 1680.0,
+        "tokens": 14000000,
+        "cost": 420.0,
         "turns": 70
       }
     ],
@@ -306,11 +306,13 @@
     "bySession": [
       {
         "sessionId": "session_demo1",
+        "title": "重构额度插件",
         "tokens": 30000000,
         "cost": 900.0
       },
       {
         "sessionId": "session_demo2",
+        "title": "调研桌面版",
         "tokens": 26000000,
         "cost": 780.0
       }

@@ -266,6 +266,7 @@ export async function getQuota(args) {
         : { zh: `额度接口请求失败：${e.message}`, en: `Quota API request failed: ${e.message}` };
     result.history = readHistory()[chosen.id] || [];
   }
+  writeQuotaCache(chosen.id, result);
   return result;
 }
 
@@ -310,6 +311,7 @@ export async function checkAndNotify({ threshold = 15, language = 'auto', notify
     } catch {
       continue;
     }
+    writeQuotaCache(acct.id, { ok: true, account: acct.id, windows, history: readHistory()[acct.id] || [] });
     const acctState = state[acct.id] || {};
     for (const w of windows) {
       const remainingPct = w.remainingRatio * 100;
@@ -341,6 +343,32 @@ export async function checkAndNotify({ threshold = 15, language = 'auto', notify
 
 const QUOTA_CACHE_FILE = path.join(DATA_DIR, 'quota-cache.json');
 
+function readCacheMap(cacheFile) {
+  try {
+    const m = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    return m && typeof m === 'object' ? m : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeQuotaCache(account, result, cacheFile = QUOTA_CACHE_FILE) {
+  if (!account) return;
+  const map = readCacheMap(cacheFile);
+  map[account] = { t: Date.now(), result };
+  try {
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    fs.writeFileSync(cacheFile, JSON.stringify(map));
+  } catch {
+    /* non-fatal */
+  }
+}
+
+function defaultAccountId() {
+  const a = listAccounts();
+  return a.length ? a[0].id : null;
+}
+
 export async function getCachedQuota({
   maxAgeMs = 60000,
   account = null,
@@ -349,19 +377,11 @@ export async function getCachedQuota({
   cacheFile = QUOTA_CACHE_FILE,
   fetchOnMiss = true,
 } = {}) {
-  try {
-    const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-    if (c.account === account && Date.now() - c.t < maxAgeMs) return c.result;
-  } catch {
-    /* no cache */
-  }
+  const acct = account || defaultAccountId();
+  const c = acct ? readCacheMap(cacheFile)[acct] : null;
+  if (c && Date.now() - c.t < maxAgeMs) return c.result;
   if (!fetchOnMiss) return { ok: false, windows: [], accounts: [], history: [] };
-  const result = await fetcher({ account, sessionId });
-  try {
-    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-    fs.writeFileSync(cacheFile, JSON.stringify({ t: Date.now(), account, result }));
-  } catch {
-    /* non-fatal */
-  }
+  const result = await fetcher({ account: acct, sessionId });
+  writeQuotaCache(acct, result, cacheFile);
   return result;
 }

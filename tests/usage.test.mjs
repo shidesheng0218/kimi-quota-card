@@ -72,3 +72,32 @@ test('respects days window', () => {
   assert.equal(r.totals.tokens, 0);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('numeric string fields are coerced, non-numeric treated as zero', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-usage-type-'));
+  const wire = path.join(root, 'ws', 'session_T', 'agents', 'main');
+  fs.mkdirSync(wire, { recursive: true });
+  const rec = (u) => JSON.stringify({ type: 'usage.record', model: 'k3.1-pro', time: Date.now(), usage: u });
+  fs.writeFileSync(path.join(wire, 'wire.jsonl'), [
+    rec({ inputOther: '1000', output: 500, inputCacheRead: 0, inputCacheCreation: 0 }),
+    rec({ inputOther: 'abc', output: 100, inputCacheRead: 0, inputCacheCreation: 0 }),
+  ].join('\n'));
+  const r = aggregateUsage({ days: 30, sessionsDir: root });
+  assert.equal(r.totals.input, 1000);
+  assert.equal(r.totals.output, 600);
+  assert.equal(typeof r.totals.tokens, 'number');
+  assert.ok(Number.isFinite(r.totals.cost));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('session title read from state.json with fallback', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-usage-title-'));
+  const sess = path.join(root, 'ws', 'session_T');
+  const wire = path.join(sess, 'agents', 'main');
+  fs.mkdirSync(wire, { recursive: true });
+  fs.writeFileSync(path.join(sess, 'state.json'), JSON.stringify({ title: '我的会话' }));
+  fs.writeFileSync(path.join(wire, 'wire.jsonl'), JSON.stringify({ type: 'usage.record', model: 'k3.1-pro', time: Date.now(), usage: { inputOther: 100, output: 50, inputCacheRead: 0, inputCacheCreation: 0 } }));
+  const r = aggregateUsage({ days: 30, sessionsDir: root });
+  assert.equal(r.bySession[0].title, '我的会话');
+  fs.rmSync(root, { recursive: true, force: true });
+});

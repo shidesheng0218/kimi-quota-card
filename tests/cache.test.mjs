@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { getCachedQuota } from '../server/quota-core.mjs';
+import { getCachedQuota, writeQuotaCache } from '../server/quota-core.mjs';
 
 function tmpCache() {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'quota-cache-')), 'cache.json');
@@ -57,5 +57,17 @@ test('fetchOnMiss:false returns empty without fetching (guard fast-path)', async
   assert.equal(calls, 0);
   assert.equal(r.ok, false);
   assert.deepEqual(r.windows, []);
+  fs.rmSync(path.dirname(cacheFile), { recursive: true, force: true });
+});
+
+test('cache is keyed per account: matching account hits, mismatch misses', async () => {
+  const cacheFile = tmpCache();
+  writeQuotaCache('acct-a', { ok: true, windows: [{ key: 'limit_month_total', remainingRatio: 0.1 }] }, cacheFile);
+  const hit = await getCachedQuota({ account: 'acct-a', fetchOnMiss: false, cacheFile });
+  assert.equal(hit.ok, true);
+  assert.equal(hit.windows[0].remainingRatio, 0.1);
+  const miss = await getCachedQuota({ account: 'acct-b', fetchOnMiss: false, cacheFile });
+  assert.equal(miss.ok, false);
+  assert.deepEqual(miss.windows, []);
   fs.rmSync(path.dirname(cacheFile), { recursive: true, force: true });
 });

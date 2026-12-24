@@ -31,22 +31,16 @@ export function evaluateGuard({ windows, mode = 'warn', threshold = 15, lang = '
 }
 
 async function main() {
-  let cfg = { mode: 'warn', threshold: 15, language: 'auto' };
+  let cfg = { mode: 'warn', threshold: 15, language: 'auto', account: null };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'guard-config.json'), 'utf8')) };
   } catch {
     /* defaults */
   }
-  // drain hook stdin payload (not needed for the decision)
-  try {
-    fs.readFileSync(0, 'utf8');
-  } catch {
-    /* ignore */
-  }
   let result;
   try {
     const lang = resolveLanguage(cfg.language);
-    const quota = await getCachedQuota({ maxAgeMs: 60000, fetchOnMiss: false });
+    const quota = await getCachedQuota({ account: cfg.account, maxAgeMs: 60000, fetchOnMiss: false });
     result = evaluateGuard({ windows: quota.windows || [], mode: cfg.mode, threshold: Number(cfg.threshold) || 15, lang });
   } catch {
     process.exit(0); // fail-open

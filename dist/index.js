@@ -96,6 +96,7 @@ export async function activate(ctx) {
   let guardMode = 'warn';
   let guardThreshold = 15;
   let reportDays = 7;
+  let account = null;
   let lang = resolveLang(language, ctx.env && ctx.env.locale);
 
   const loadSettings = async () => {
@@ -109,6 +110,7 @@ export async function activate(ctx) {
     lang = resolveLang(language, ctx.env && ctx.env.locale);
   };
   await loadSettings();
+  account = (await ctx.storage.get('account')) || null;
 
   const tr = (zh, en) => (lang === 'en' ? en : zh);
   const fmtTokens = (n) => {
@@ -147,7 +149,7 @@ export async function activate(ctx) {
       );
       await ctx.fs.writeText(
         'guard-config.json',
-        JSON.stringify({ mode: guardMode, threshold: guardThreshold, language }),
+        JSON.stringify({ mode: guardMode, threshold: guardThreshold, language, account }),
         { scope: 'global' },
       );
     } catch {
@@ -169,8 +171,6 @@ export async function activate(ctx) {
       rerenderAll();
     }),
   );
-
-  let account = (await ctx.storage.get('account')) || null;
 
   ctx.subscriptions.push(
     ctx.ui.registerSessionCard({
@@ -250,6 +250,7 @@ export async function activate(ctx) {
             sel.addEventListener('change', async () => {
               account = sel.value;
               await ctx.storage.set('account', account);
+              await writeNotifyConfig();
               await render();
             });
             wrap.appendChild(sel);
@@ -425,84 +426,86 @@ export async function activate(ctx) {
       title: tr('用量报表', 'Usage Report'),
       expandable: true,
       async mount(elRoot) {
+        const money = (v) => Number(v || 0).toFixed(2);
         const render = async () => {
-          let r;
           try {
             const res = await ctx.mcp.callTool(SERVER, 'get_usage_report', { days: reportDays });
-            r = JSON.parse(res.content[0].text);
+            const r = JSON.parse(res.content[0].text);
+            const page = el('div', 'kc-page');
+            page.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
+
+            const header = el('div', 'kc-header');
+            header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+            header.append(
+              el('span', null, tr(`近 ${r.days} 天用量`, `Last ${r.days} days`)),
+              el('span', null, tr(`合计 ${fmtTokens(r.totals.tokens)} · ≈ ¥${money(r.totals.cost)}`, `Total ${fmtTokens(r.totals.tokens)} · ≈ ¥${money(r.totals.cost)}`)),
+            );
+            header.lastChild.style.cssText = 'font-size:12px;color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
+            page.appendChild(header);
+
+            const daily = r.daily || [];
+            if (daily.length) {
+              const max = Math.max(...daily.map((d) => d.tokens), 1);
+              const W = 300, H = 90, bw = W / daily.length;
+              const svg = document.createElementNS(SVG_NS, 'svg');
+              svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+              svg.style.cssText = 'width:100%;height:90px;';
+              daily.forEach((d, i) => {
+                const h = Math.max(2, (d.tokens / max) * (H - 18));
+                const rect = document.createElementNS(SVG_NS, 'rect');
+                rect.setAttribute('x', i * bw + bw * 0.15);
+                rect.setAttribute('y', H - 14 - h);
+                rect.setAttribute('width', bw * 0.7);
+                rect.setAttribute('height', h);
+                rect.setAttribute('rx', '2');
+                rect.setAttribute('fill', 'var(--color-accent)');
+                svg.appendChild(rect);
+                const t = document.createElementNS(SVG_NS, 'text');
+                t.setAttribute('x', i * bw + bw / 2);
+                t.setAttribute('y', H - 3);
+                t.setAttribute('font-size', '7');
+                t.setAttribute('text-anchor', 'middle');
+                t.setAttribute('fill', 'var(--color-text-faint)');
+                t.textContent = d.date.slice(5);
+                svg.appendChild(t);
+              });
+              const g = el('div', 'kc-group');
+              const row = el('div', 'kc-group-row');
+              row.appendChild(svg);
+              g.appendChild(row);
+              page.appendChild(g);
+            }
+
+            const modelGroup = el('div', 'kc-group');
+            for (const m of (r.byModel || []).slice(0, 6)) {
+              const row = el('div', 'kc-group-row');
+              row.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;';
+              row.append(el('span', null, m.model), el('span', null, `${fmtTokens(m.tokens)} · ¥${money(m.cost)}`));
+              row.lastChild.style.cssText = 'color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
+              modelGroup.appendChild(row);
+            }
+            page.appendChild(modelGroup);
+
+            const sessTitle = el('div', null, tr('Top 会话', 'Top sessions'));
+            sessTitle.style.cssText = 'font-size:11px;color:var(--color-text-faint);';
+            page.appendChild(sessTitle);
+            const sessGroup = el('div', 'kc-group');
+            for (const s of (r.bySession || []).slice(0, 5)) {
+              const row = el('div', 'kc-group-row');
+              row.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;gap:8px;';
+              const name = el('span', null, s.title || s.sessionId);
+              name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+              const val = el('span', null, `${fmtTokens(s.tokens)} · ¥${money(s.cost)}`);
+              val.style.cssText = 'color:var(--color-text-muted);font-variant-numeric:tabular-nums;flex:none;';
+              row.append(name, val);
+              sessGroup.appendChild(row);
+            }
+            page.appendChild(sessGroup);
+
+            elRoot.replaceChildren(page);
           } catch (e) {
             elRoot.replaceChildren(el('div', 'kc-empty', tr('报表不可用：', 'Report unavailable: ') + (e.message || e)));
-            return;
           }
-          const page = el('div', 'kc-page');
-          page.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
-
-          const header = el('div', 'kc-header');
-          header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
-          header.append(
-            el('span', null, tr(`近 ${r.days} 天用量`, `Last ${r.days} days`)),
-            el('span', null, tr(`合计 ${fmtTokens(r.totals.tokens)} · ≈ ¥${r.totals.cost.toFixed(2)}`, `Total ${fmtTokens(r.totals.tokens)} · ≈ ¥${r.totals.cost.toFixed(2)}`)),
-          );
-          header.lastChild.style.cssText = 'font-size:12px;color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
-          page.appendChild(header);
-
-          const daily = r.daily || [];
-          if (daily.length) {
-            const max = Math.max(...daily.map((d) => d.tokens), 1);
-            const W = 300, H = 90, bw = W / daily.length;
-            const svg = document.createElementNS(SVG_NS, 'svg');
-            svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-            svg.style.cssText = 'width:100%;height:90px;';
-            daily.forEach((d, i) => {
-              const h = Math.max(2, (d.tokens / max) * (H - 18));
-              const rect = document.createElementNS(SVG_NS, 'rect');
-              rect.setAttribute('x', i * bw + bw * 0.15);
-              rect.setAttribute('y', H - 14 - h);
-              rect.setAttribute('width', bw * 0.7);
-              rect.setAttribute('height', h);
-              rect.setAttribute('rx', '2');
-              rect.setAttribute('fill', 'var(--color-accent)');
-              svg.appendChild(rect);
-              const t = document.createElementNS(SVG_NS, 'text');
-              t.setAttribute('x', i * bw + bw / 2);
-              t.setAttribute('y', H - 3);
-              t.setAttribute('font-size', '7');
-              t.setAttribute('text-anchor', 'middle');
-              t.setAttribute('fill', 'var(--color-text-faint)');
-              t.textContent = d.date.slice(5);
-              svg.appendChild(t);
-            });
-            const g = el('div', 'kc-group');
-            const row = el('div', 'kc-group-row');
-            row.appendChild(svg);
-            g.appendChild(row);
-            page.appendChild(g);
-          }
-
-          const modelGroup = el('div', 'kc-group');
-          for (const m of (r.byModel || []).slice(0, 6)) {
-            const row = el('div', 'kc-group-row');
-            row.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;';
-            row.append(el('span', null, m.model), el('span', null, `${fmtTokens(m.tokens)} · ¥${m.cost.toFixed(2)}`));
-            row.lastChild.style.cssText = 'color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
-            modelGroup.appendChild(row);
-          }
-          page.appendChild(modelGroup);
-
-          const sessTitle = el('div', null, tr('Top 会话', 'Top sessions'));
-          sessTitle.style.cssText = 'font-size:11px;color:var(--color-text-faint);';
-          page.appendChild(sessTitle);
-          const sessGroup = el('div', 'kc-group');
-          for (const s of (r.bySession || []).slice(0, 5)) {
-            const row = el('div', 'kc-group-row');
-            row.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;';
-            row.append(el('span', null, s.sessionId), el('span', null, `${fmtTokens(s.tokens)} · ¥${s.cost.toFixed(2)}`));
-            row.lastChild.style.cssText = 'color:var(--color-text-muted);font-variant-numeric:tabular-nums;';
-            sessGroup.appendChild(row);
-          }
-          page.appendChild(sessGroup);
-
-          elRoot.replaceChildren(page);
         };
         await render();
         const timer = setInterval(render, 60000);

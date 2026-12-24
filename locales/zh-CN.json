@@ -8,7 +8,7 @@
     "showCost": { "title": "显示估算花费" },
     "notifyEnabled": { "title": "额度耗尽/低额桌面通知", "description": "任一窗口额度耗尽或低于阈值时发送系统桌面通知（macOS），每个状态只通知一次。" },
     "reportDays": { "title": "用量报表统计天数" },
-    "guardMode": { "title": "预算守卫模式", "description": "off 关闭；warn 低额时给 agent 注入收尾提示；block 额度耗尽时拦截工具调用。fail-open，异常不阻断。" },
+    "guardMode": { "title": "预算守卫模式", "description": "off 关闭；warn 低额时给 agent 注入收尾提示；block 额度耗尽时拦截下一次提交。fail-open，异常不阻断。" },
     "guardThreshold": { "title": "预算守卫阈值（剩余 %）" },
     "language": { "title": "语言 / Language" }
   }
