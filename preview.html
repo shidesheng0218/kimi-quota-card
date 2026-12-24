@@ -53,6 +53,10 @@
       </div>
       <div class="card-body" id="card-body"></div>
     </div>
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-title" id="report-title">用量报表</div>
+      <div class="card-body" id="report-body"></div>
+    </div>
     <div class="note" id="note"></div>
   </div>
 <script type="module">
@@ -78,6 +82,7 @@
 
   const noopSub = () => ({ dispose() {} });
   const mounts = {};
+  const panels = {};
   const ctx = {
     subscriptions: [],
     env: { locale: lang, onChange: noopSub },
@@ -88,8 +93,16 @@
     storage: { get: async () => null, set: async () => {}, delete: async () => {}, keys: async () => [] },
     fs: { writeText: async () => {}, readText: async () => null, list: async () => [], delete: async () => {} },
     session: { getCurrent: async () => ({ id: 'preview' }), onEvent: noopSub },
-    mcp: { callTool: async () => ({ content: [{ type: 'text', text: JSON.stringify(snapshot) }] }) },
-    ui: { registerSessionCard: (def) => { mounts[def.id] = def; return { dispose() {} }; } },
+    mcp: { callTool: async (server, tool) => {
+      let data = snapshot;
+      if (tool === 'get_prediction') data = { ok: true, predictions: snapshot.predictions || [] };
+      else if (tool === 'get_usage_report') data = snapshot.report || { days: 7, daily: [], byModel: [], bySession: [], totals: { tokens: 0, cost: 0 } };
+      return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+    } },
+    ui: {
+      registerSessionCard: (def) => { mounts[def.id] = def; return { dispose() {} }; },
+      registerPanel: (def) => { panels[def.id] = def; return { dispose() {} }; },
+    },
   };
   const mod = await import('./dist/index.js');
   await mod.activate(ctx);
@@ -100,6 +113,7 @@
     },
   };
   await mounts.quota.mount(document.getElementById('card-body'), card);
+  if (panels['usage-report']) await panels['usage-report'].mount(document.getElementById('report-body'));
 </script>
 </body>
 </html>

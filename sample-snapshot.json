@@ -209,5 +209,116 @@
       "limit_7d": 0.69,
       "limit_month_total": 0.88
     }
-  ]
+  ],
+  "predictions": [
+    {
+      "key": "limit_5h",
+      "label": {
+        "zh": "5 小时",
+        "en": "5 hours"
+      },
+      "remainingRatio": 0.62,
+      "etaHours": 30,
+      "resetsBeforeExhaust": true,
+      "confidence": "high"
+    },
+    {
+      "key": "limit_7d",
+      "label": {
+        "zh": "7 天",
+        "en": "7 days"
+      },
+      "remainingRatio": 0.31,
+      "etaHours": 40,
+      "resetsBeforeExhaust": true,
+      "confidence": "high"
+    },
+    {
+      "key": "limit_month_total",
+      "label": {
+        "zh": "月度总额",
+        "en": "Monthly total"
+      },
+      "remainingRatio": 0.12,
+      "etaHours": 56,
+      "resetsBeforeExhaust": false,
+      "confidence": "high"
+    }
+  ],
+  "report": {
+    "days": 7,
+    "daily": [
+      {
+        "date": "2026-12-18",
+        "tokens": 8000000,
+        "cost": 240.0,
+        "turns": 10
+      },
+      {
+        "date": "2026-12-19",
+        "tokens": 16000000,
+        "cost": 480.0,
+        "turns": 20
+      },
+      {
+        "date": "2026-12-20",
+        "tokens": 24000000,
+        "cost": 720.0,
+        "turns": 30
+      },
+      {
+        "date": "2026-12-21",
+        "tokens": 32000000,
+        "cost": 960.0,
+        "turns": 40
+      },
+      {
+        "date": "2026-12-22",
+        "tokens": 40000000,
+        "cost": 1200.0,
+        "turns": 50
+      },
+      {
+        "date": "2026-12-23",
+        "tokens": 48000000,
+        "cost": 1440.0,
+        "turns": 60
+      },
+      {
+        "date": "2026-12-24",
+        "tokens": 56000000,
+        "cost": 1680.0,
+        "turns": 70
+      }
+    ],
+    "byModel": [
+      {
+        "model": "k3.1-pro-highspeed",
+        "tokens": 40000000,
+        "cost": 1200.0
+      },
+      {
+        "model": "kimi-for-coding",
+        "tokens": 16000000,
+        "cost": 480.0
+      }
+    ],
+    "bySession": [
+      {
+        "sessionId": "session_demo1",
+        "tokens": 30000000,
+        "cost": 900.0
+      },
+      {
+        "sessionId": "session_demo2",
+        "tokens": 26000000,
+        "cost": 780.0
+      }
+    ],
+    "totals": {
+      "tokens": 56000000,
+      "cost": 1680.0,
+      "turns": 280
+    }
+  }
 }
