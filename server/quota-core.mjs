@@ -347,6 +347,7 @@ export async function getCachedQuota({
   sessionId = null,
   fetcher = getQuota,
   cacheFile = QUOTA_CACHE_FILE,
+  fetchOnMiss = true,
 } = {}) {
   try {
     const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
@@ -354,6 +355,7 @@ export async function getCachedQuota({
   } catch {
     /* no cache */
   }
+  if (!fetchOnMiss) return { ok: false, windows: [], accounts: [], history: [] };
   const result = await fetcher({ account, sessionId });
   try {
     fs.mkdirSync(path.dirname(cacheFile), { recursive: true });

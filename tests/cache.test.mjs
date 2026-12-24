@@ -48,3 +48,14 @@ test('different account bypasses cache', async () => {
   assert.equal(calls, 2);
   fs.rmSync(path.dirname(cacheFile), { recursive: true, force: true });
 });
+
+test('fetchOnMiss:false returns empty without fetching (guard fast-path)', async () => {
+  const cacheFile = tmpCache();
+  let calls = 0;
+  const fetcher = async () => { calls += 1; return { ok: true, windows: [] }; };
+  const r = await getCachedQuota({ maxAgeMs: 60000, fetchOnMiss: false, fetcher, cacheFile });
+  assert.equal(calls, 0);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.windows, []);
+  fs.rmSync(path.dirname(cacheFile), { recursive: true, force: true });
+});

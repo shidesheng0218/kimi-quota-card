@@ -46,7 +46,7 @@ async function main() {
   let result;
   try {
     const lang = resolveLanguage(cfg.language);
-    const quota = await getCachedQuota({ maxAgeMs: 60000 });
+    const quota = await getCachedQuota({ maxAgeMs: 60000, fetchOnMiss: false });
     result = evaluateGuard({ windows: quota.windows || [], mode: cfg.mode, threshold: Number(cfg.threshold) || 15, lang });
   } catch {
     process.exit(0); // fail-open
